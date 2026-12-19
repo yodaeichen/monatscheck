@@ -12,11 +12,13 @@ Im osTicket-Container als root (Debian/Ubuntu mit Apache und PHP):
 rm -rf /tmp/fp && mkdir /tmp/fp && curl -fsSL https://github.com/yodaeichen/monatscheck/archive/refs/heads/main.tar.gz | tar -xz -C /tmp/fp --strip-components=1 && bash /tmp/fp/install.sh
 ```
 
-Beim ersten Mal werden PIN und Verwaltungspasswort angezeigt. Derselbe Befehl aktualisiert später das Programm; Einstellungen und Archiv bleiben erhalten. Andere Adresse: `ADRESSE=https://… bash /tmp/fp/install.sh`.
+Beim ersten Mal werden die PIN, der Benutzername `admin` und sein Passwort angezeigt. Derselbe Befehl aktualisiert später das Programm; Einstellungen und Archiv bleiben erhalten. Andere Adresse: `ADRESSE=https://… bash /tmp/fp/install.sh`.
 
-Danach unter `/monatscheck/admin.php` Fahrzeuge, E-Mail und NAS eintragen und die QR-Codes drucken. Am Nginx Proxy Manager ist nichts zu ändern, solange dort für `/monatscheck` keine eigene Regel (Custom Location) besteht.
+Danach unter `/monatscheck/admin.php` Fahrzeuge, Adressbuch, E-Mail und NAS eintragen und die QR-Codes drucken. Am Nginx Proxy Manager ist nichts zu ändern, solange dort für `/monatscheck` keine eigene Regel (Custom Location) besteht.
 
 ## E-Mail
+
+Empfänger werden im Adressbuch gepflegt. Wer dort angehakt ist, bekommt jede Prüfung.
 
 - **SMTP:** beliebiger Mailserver mit Benutzer und Passwort.
 - **Microsoft 365:** App-Registrierung in Entra ID mit der *Anwendungs*berechtigung `Mail.Send` (Microsoft Graph) und Administratorzustimmung. Ohne Einschränkung darf die App als jedes Postfach der Organisation senden. Deshalb am besten eine eigene App anlegen und sie in Exchange Online auf das Absenderpostfach begrenzen.
@@ -31,7 +33,7 @@ Klappt E-Mail oder NAS nicht, wird automatisch bis zu 7 Tage lang wiederholt. De
 
 | Befehl | Zweck |
 |---|---|
-| `/opt/monatscheck/install.sh --neue-zugaenge` | neue PIN und neues Verwaltungspasswort |
+| `/opt/monatscheck/install.sh --neue-zugaenge` | neue PIN und neues Passwort für den Benutzer `admin` (andere Benutzer bleiben) |
 | `… --sicherung` | Einstellungen und Archiv sichern (läuft auch jede Nacht um 02:45 Uhr, 14 Stück bleiben) |
 | `… --zurueck DATEI` | Sicherung zurückspielen |
 | `… --entfernen` | Seite abschalten, Daten bleiben liegen |
@@ -45,6 +47,21 @@ Sicherungen liegen in `/var/backups/monatscheck` und enthalten die Zugangsdaten 
 
 ## Sicherheit
 
-Das Formular ist mit einer PIN geschützt (Gerät bleibt 90 Tage frei, eine neue PIN sperrt alle), die Verwaltung mit einem eigenen Passwort. Nach 8 Fehlversuchen ist 15 Minuten Pause. Daten und Programm liegen außerhalb des Webverzeichnisses. Der Dienst läuft unter demselben Benutzer (`www-data`) wie osTicket.
+Das Formular ist mit einer PIN geschützt (Gerät bleibt 90 Tage frei, eine neue PIN sperrt alle), die Verwaltung mit Benutzername und Passwort (mehrere Benutzer möglich). Nach 8 Fehlversuchen ist 15 Minuten Pause. Daten und Programm liegen außerhalb des Webverzeichnisses. Der Dienst läuft unter demselben Benutzer (`www-data`) wie osTicket.
 
-Verwendet [FPDF](http://www.fpdf.org) und [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT).
+## Neue Version veröffentlichen
+
+`VERSION` erhöhen und in `CHANGELOG.md` einen Eintrag `## x.y.z` ergänzen, dann:
+
+```bash
+git add -A
+git commit -m "1.1.1"
+git tag v1.1.1
+git push origin main --tags
+```
+
+Danach auf dem Server den Installationsbefehl erneut ausführen. Kleine Korrektur = letzte Stelle, neue Funktion = mittlere Stelle, grundlegender Umbau = erste Stelle.
+
+## Lizenz
+
+MIT (dieses Projekt, ohne das Logo der Stadt Kreuztal). Verwendet [FPDF](http://www.fpdf.org) und [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT).

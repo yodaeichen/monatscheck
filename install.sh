@@ -2,7 +2,7 @@
 # shellcheck disable=SC2016,SC2015
 # Installiert oder aktualisiert den Monatscheck neben osTicket (Apache + PHP auf Debian/Ubuntu).
 #   install.sh                 installieren oder aktualisieren (Einstellungen und Archiv bleiben erhalten)
-#   install.sh --neue-zugaenge neue PIN und neues Verwaltungspasswort erzeugen
+#   install.sh --neue-zugaenge neue PIN und neues Passwort für den Benutzer admin erzeugen
 #   install.sh --sicherung     Einstellungen + Archiv sichern, gibt den Dateipfad aus
 #   install.sh --zurueck DATEI Sicherung zurückspielen
 #   install.sh --entfernen     Seite abschalten (Archiv und Einstellungen bleiben liegen)
@@ -37,12 +37,14 @@ zugaenge() {
   pw="$(php -r 'echo substr(strtr(base64_encode(random_bytes(24)), "+/=", "xyz"), 0, 16);')"
   PIN="$pin" PW="$pw" ADR="$ADRESSE" FP_DATEN="$DATEN" php -r '
     require $argv[1] . "/app/lib.php"; $c = einstellungen();
-    $c["pin_hash"] = password_hash(getenv("PIN"), PASSWORD_DEFAULT); $c["admin_hash"] = password_hash(getenv("PW"), PASSWORD_DEFAULT);
+    $c["pin_hash"] = password_hash(getenv("PIN"), PASSWORD_DEFAULT); 
+    $c["benutzer"] = array_values(array_filter($c["benutzer"], fn($b) => mb_strtolower($b["name"]) !== "admin"));
+    array_unshift($c["benutzer"], ["name" => "admin", "hash" => password_hash(getenv("PW"), PASSWORD_DEFAULT)]);
     if ($c["geheim"] === "") $c["geheim"] = bin2hex(random_bytes(32));
     if ($c["adresse"] === "") $c["adresse"] = rtrim(getenv("ADR"), "/");
     einstellungen_speichern($c);' "$ZIEL"
   rechte
-  echo; echo "    PIN für die Tablets:    $pin"; echo "    Verwaltungspasswort:    $pw"
+  echo; echo "    PIN für die Tablets:    $pin"; echo "    Benutzername:           admin"; echo "    Verwaltungspasswort:    $pw"
   echo "    (Wird nur jetzt angezeigt. Neu erzeugen: $ZIEL/install.sh --neue-zugaenge)"; echo
 }
 

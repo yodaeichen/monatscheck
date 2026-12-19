@@ -38,5 +38,8 @@ nav{display:flex;gap:4px 22px;flex-wrap:wrap;align-items:center;border-bottom:1p
 .tab{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:9px 14px 9px 0;border-bottom:1px solid var(--r);vertical-align:top}th{font-size:15px;color:var(--l)}td.nw{white-space:nowrap}td a{color:var(--blau)}td .link{padding:0}
 .raster{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px 18px;max-width:900px}.raster label{font-weight:600}.raster input,.raster select{font-weight:400;margin-top:4px}.raster small{display:block;font-weight:400;color:var(--l)}
 .codes{display:flex;flex-wrap:wrap;gap:30px;margin-top:20px}.code{width:260px;text-align:center;border:1px solid var(--r);padding:18px;break-inside:avoid}.code svg{width:200px;height:200px;display:block;margin:0 auto 8px}.code b{font-size:22px;display:block}
+main a{color:var(--blau)}td input[type=checkbox]{width:26px;min-height:26px;height:26px;margin:11px 0 0;accent-color:var(--blau)}.abstand{display:block;margin-top:14px}
+td input:not([type=checkbox]){min-width:190px}
+.zeile{display:flex;gap:10px;max-width:460px}.zeile input{min-width:200px}
 @media(max-width:820px){.spalten{grid-template-columns:1fr}.kopf{grid-template-columns:1fr}}
 @media print{nav,.nodruck{display:none!important}main{padding:0}}

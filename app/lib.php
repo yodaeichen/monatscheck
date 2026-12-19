@@ -7,10 +7,12 @@ umask(0027);
 define('FP_DATEN', rtrim(getenv('FP_DATEN') ?: ($_SERVER['FP_DATEN'] ?? '/var/lib/monatscheck'), '/'));
 
 const STANDARD = [
-    'pin_hash' => '', 'admin_hash' => '', 'geheim' => '', 'proxy' => '',
+    'pin_hash' => '', 'geheim' => '', 'proxy' => '',
     'adresse' => '',                       // öffentliche Adresse für die QR-Codes
     'mail_art' => 'aus',                   // aus | smtp | graph
-    'mail_an' => '', 'mail_von' => '',
+    'mail_von' => '',
+    'benutzer' => [],                      // [['name' => …, 'hash' => …], …]
+    'adressbuch' => [],                    // [['name' => …, 'mail' => …, 'an' => bekommt die Prüfungen], …]
     'smtp_host' => '', 'smtp_port' => 587, 'smtp_sicherheit' => 'starttls', 'smtp_user' => '', 'smtp_pass' => '',
     'graph_tenant' => '', 'graph_client' => '', 'graph_secret' => '',
     'smb_an' => false, 'smb_pfad' => '', 'smb_user' => '', 'smb_pass' => '', 'smb_domain' => '',
@@ -39,7 +41,15 @@ function einstellungen(): array {
         if (is_file($datei)) throw new RuntimeException('einstellungen.json ist beschädigt.');
         $d = [];
     }
+    // bis Version 1.1: ein gemeinsames Verwaltungspasswort und Empfänger als Textzeile
+    if (($d['admin_hash'] ?? '') !== '' && empty($d['benutzer'])) $d['benutzer'] = [['name' => 'admin', 'hash' => $d['admin_hash']]];
+    if (!isset($d['adressbuch'])) foreach (array_unique(preg_split('/[,;\s]+/', (string)($d['mail_an'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: []) as $a) $d['adressbuch'][] = ['name' => strstr($a, '@', true) ?: $a, 'mail' => $a, 'an' => true];
+    unset($d['admin_hash'], $d['mail_an']);
     return array_merge(STANDARD, $d);
+}
+function benutzer_finden(array $cfg, string $name): ?array {
+    foreach ($cfg['benutzer'] as $b) if (mb_strtolower($b['name']) === mb_strtolower($name)) return $b;
+    return null;
 }
 function einstellungen_speichern(array $e): void { json_schreiben(FP_DATEN . '/einstellungen.json', $e); }
 

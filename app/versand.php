@@ -7,11 +7,12 @@ require_once __DIR__ . '/lib.php';
 
 function mime_kopf(string $s): string { return mb_encode_mimeheader($s, 'UTF-8', 'B', "\r\n"); }
 function empfaenger(array $cfg): array {
-    return array_values(array_filter(array_map('trim', preg_split('/[,;\s]+/', $cfg['mail_an']) ?: [])));
+    return array_column(array_filter($cfg['adressbuch'], fn($a) => !empty($a['an'])), 'mail');
 }
 function mail_senden(array $cfg, string $betreff, string $text, ?string $pdf = null, string $id = ''): void {
     $an = empfaenger($cfg); $von = $cfg['mail_von'];
-    if (!$an || $von === '') throw new RuntimeException('Absender oder Empfänger fehlt.');
+    if ($von === '') throw new RuntimeException('Der Absender fehlt (Einstellungen).');
+    if (!$an) throw new RuntimeException('Im Adressbuch ist kein Empfänger angehakt.');
     $cfg['mail_art'] === 'graph' ? graph_senden($cfg, $von, $an, $betreff, $text, $pdf) : smtp_senden($cfg, $von, $an, $betreff, $text, $pdf, $id);
 }
 function smtp_senden(array $cfg, string $von, array $an, string $betreff, string $text, ?string $pdf, string $id): void {
