@@ -9,7 +9,8 @@ function nein(string $t): never { antwort(422, ['fehler' => $t]); }
 try {
     $cfg = einstellungen();
     if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !str_starts_with($_SERVER['CONTENT_TYPE'] ?? '', 'application/json')) antwort(405, ['fehler' => 'Nicht erlaubt.']);
-    if (!geraet_ok($cfg)) antwort(401, ['fehler' => 'Bitte die PIN neu eingeben. Deine Eingaben bleiben erhalten.']);
+    $frei = freie_fahrzeuge($cfg);
+    if (!$frei) antwort(401, ['fehler' => 'Bitte die PIN neu eingeben.']);
     $roh = (string)file_get_contents('php://input', false, null, 0, 2_000_001);
     if (strlen($roh) > 2_000_000) antwort(413, ['fehler' => 'Die Daten sind zu groß.']);
     $in = json_decode($roh, true); if (!is_array($in)) nein('Die Daten sind unvollständig angekommen.');
@@ -17,6 +18,7 @@ try {
 
     $fz = null; foreach ($cfg['fahrzeuge'] as $f) if ($f['id'] === ($in['fahrzeug'] ?? null)) $fz = $f;
     if (!$fz) nein('Bitte ein Fahrzeug auswählen.');
+    if (!in_array($fz['id'], array_column($frei, 'id'), true)) antwort(401, ['fehler' => 'Bitte die PIN für dieses Fahrzeug eingeben.']);
     $datum = DateTime::createFromFormat('!Y-m-d', is_string($in['datum'] ?? null) ? $in['datum'] : '');
     if (!$datum || $datum->format('Y-m-d') !== $in['datum']) nein('Bitte ein gültiges Datum eintragen.');
     if ($datum->getTimestamp() > time()) nein('Das Datum liegt in der Zukunft.');

@@ -35,16 +35,19 @@ zugaenge() {
   local pin pw
   pin="$(php -r 'echo str_pad((string)random_int(0, 999999), 6, "0", STR_PAD_LEFT);')"
   pw="$(php -r 'echo substr(strtr(base64_encode(random_bytes(24)), "+/=", "xyz"), 0, 16);')"
-  PIN="$pin" PW="$pw" ADR="$ADRESSE" FP_DATEN="$DATEN" php -r '
+  local mit_pin
+  mit_pin="$(PIN="$pin" PW="$pw" ADR="$ADRESSE" FP_DATEN="$DATEN" php -r '
     require $argv[1] . "/app/lib.php"; $c = einstellungen();
-    $c["pin_hash"] = password_hash(getenv("PIN"), PASSWORD_DEFAULT); 
+    // eine abgeschaltete allgemeine PIN bleibt abgeschaltet
+    $mit = $c["pin_hash"] !== "" || !$c["benutzer"];
+    if ($mit) $c["pin_hash"] = password_hash(getenv("PIN"), PASSWORD_DEFAULT); 
     $c["benutzer"] = array_values(array_filter($c["benutzer"], fn($b) => mb_strtolower($b["name"]) !== "admin"));
     array_unshift($c["benutzer"], ["name" => "admin", "hash" => password_hash(getenv("PW"), PASSWORD_DEFAULT)]);
     if ($c["geheim"] === "") $c["geheim"] = bin2hex(random_bytes(32));
     if ($c["adresse"] === "") $c["adresse"] = rtrim(getenv("ADR"), "/");
-    einstellungen_speichern($c);' "$ZIEL"
+    einstellungen_speichern($c); echo $mit ? 1 : 0;' "$ZIEL")"
   rechte
-  echo; echo "    PIN für die Tablets:    $pin"; echo "    Benutzername:           admin"; echo "    Verwaltungspasswort:    $pw"
+  echo; if [ "$mit_pin" = 1 ]; then echo "    PIN für die Tablets:    $pin"; fi; echo "    Benutzername:           admin"; echo "    Verwaltungspasswort:    $pw"
   echo "    (Wird nur jetzt angezeigt. Neu erzeugen: $ZIEL/install.sh --neue-zugaenge)"; echo
 }
 
@@ -119,4 +122,4 @@ systemctl reload apache2
 log "Monatscheck $(cat "$ZIEL/VERSION") ist eingerichtet."
 echo "    Formular:   $ADRESSE/"
 echo "    Verwaltung: $ADRESSE/admin.php"
-if php -r '$c = json_decode(file_get_contents($argv[1]), true); exit(($c["pin_hash"] ?? "") === "" ? 0 : 1);' "$DATEN/einstellungen.json"; then zugaenge; fi
+if php -r '$c = json_decode(file_get_contents($argv[1]), true); exit(empty($c["benutzer"]) ? 0 : 1);' "$DATEN/einstellungen.json"; then zugaenge; fi

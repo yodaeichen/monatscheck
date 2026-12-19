@@ -47,7 +47,7 @@ Sicherungen liegen in `/var/backups/monatscheck` und enthalten die Zugangsdaten 
 
 ## Sicherheit
 
-Das Formular ist mit einer PIN geschützt (Gerät bleibt 90 Tage frei, eine neue PIN sperrt alle), die Verwaltung mit Benutzername und Passwort (mehrere Benutzer möglich). Nach 8 Fehlversuchen ist 15 Minuten Pause. Daten und Programm liegen außerhalb des Webverzeichnisses. Der Dienst läuft unter demselben Benutzer (`www-data`) wie osTicket.
+Das Formular ist mit PINs geschützt: Die allgemeine PIN gilt für alle Fahrzeuge (abschaltbar), eine eigene Fahrzeug-PIN nur für dieses Fahrzeug. Ein Gerät bleibt 90 Tage freigeschaltet, eine geänderte PIN hebt ihre Freischaltungen auf. Gespeichert werden nur Prüfsummen, vergessene PINs also neu vergeben. Die Verwaltung ist geschützt mit Benutzername und Passwort (mehrere Benutzer möglich). Nach 8 Fehlversuchen ist 15 Minuten Pause. Daten und Programm liegen außerhalb des Webverzeichnisses. Der Dienst läuft unter demselben Benutzer (`www-data`) wie osTicket.
 
 ## Neue Version veröffentlichen
 

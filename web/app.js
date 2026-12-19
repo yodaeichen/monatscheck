@@ -83,7 +83,7 @@
       try { r = await fetch('senden.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...daten(), unterschrift: bild() }), signal: st.signal }); a = await r.json(); }
       catch { throw Error('Keine Verbindung zum Server. Deine Eingaben sind auf diesem Gerät gesichert. Bitte später noch einmal absenden.'); }
       finally { clearTimeout(uhr); }
-      if (r.status === 401) { location.reload(); return; }
+      if (r.status === 401) { location.href = './?f=' + encodeURIComponent($('fahrzeug').value); return; }   // PIN geändert: neu fragen, der Entwurf bleibt
       if (!r.ok) throw Error(a.fehler || 'Das Absenden hat nicht geklappt.');
       $('fertig-x').textContent = a.mail ? 'Die PDF ist im Archiv und wird jetzt per E-Mail verschickt.' : 'Die PDF ist im Archiv.'; $('fertig-d').textContent = a.datei;
       const name = $('name').value; leeren(); $('weiter').onclick = () => { $('fertig').hidden = true; form.hidden = document.querySelector('.leiste').hidden = false; leeren('', name); scrollTo(0, 0); };
@@ -98,6 +98,6 @@
   setzen(d); const wahl = form.dataset.wahl;
   if (wahl && [...$('fahrzeug').options].some(o => o.value === wahl) && $('fahrzeug').value !== wahl) {
     if (!d.fahrzeug || !punkte.some(p => p.dataset.w)) { $('fahrzeug').value = wahl; }
-    else fragen('Angefangene Prüfung gefunden', 'Auf diesem Gerät liegt noch eine nicht abgesendete Prüfung für ' + $('fahrzeug').selectedOptions[0].textContent + '. Verwerfen und das gescannte Fahrzeug prüfen?', 'Verwerfen').then(x => { if (x) leeren(wahl); });
+    else fragen('Angefangene Prüfung gefunden', 'Auf diesem Gerät liegt noch eine nicht abgesendete Prüfung für ' + ($('fahrzeug').value ? $('fahrzeug').selectedOptions[0].textContent : 'ein anderes Fahrzeug') + '. Verwerfen und das gescannte Fahrzeug prüfen?', 'Verwerfen').then(x => { if (x) leeren(wahl); });
   }
 })();

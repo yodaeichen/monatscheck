@@ -92,17 +92,46 @@ function versuche(string $art, string $ip, bool $neu = false): bool {
     });
 }
 
-// ---- PIN: das Gerät bleibt 90 Tage freigeschaltet; eine neue PIN sperrt alle Geräte
-function geraet_wert(array $cfg, int $bis): string {
-    return $bis . '.' . hash_hmac('sha256', $bis . '|' . $cfg['pin_hash'], $cfg['geheim']);
+// ---- PIN: Die allgemeine PIN ('*') schaltet alle Fahrzeuge frei, eine Fahrzeug-PIN nur ihr Fahrzeug.
+// Das Gerät merkt sich jede Freischaltung 90 Tage; eine geänderte PIN macht ihre Freischaltungen ungültig.
+function pin_hashes(array $cfg): array {
+    $r = $cfg['pin_hash'] !== '' ? ['*' => $cfg['pin_hash']] : [];
+    foreach ($cfg['fahrzeuge'] as $f) if (($f['pin_hash'] ?? '') !== '') $r[$f['id']] = $f['pin_hash'];
+    return $r;
 }
-function geraet_ok(array $cfg): bool {
-    $c = (string)($_COOKIE['fp_geraet'] ?? ''); $bis = (int)$c;
-    return $cfg['geheim'] !== '' && $bis > time() && hash_equals(geraet_wert($cfg, $bis), $c);
+function frei_wert(array $cfg, string $fuer, int $bis, string $hash): string {
+    return "$fuer.$bis." . hash_hmac('sha256', "$fuer|$bis|$hash", $cfg['geheim']);
 }
-function geraet_merken(array $cfg): void {
-    $bis = time() + 90 * 86400;
-    setcookie('fp_geraet', geraet_wert($cfg, $bis), ['expires' => $bis, 'path' => '/monatscheck/', 'secure' => ist_https(), 'httponly' => true, 'samesite' => 'Lax']);
+/** Gültige Freischaltungen dieses Geräts: ['*' => Wert, 'si-fw-2429' => Wert, …] */
+function freischaltungen(array $cfg): array {
+    $r = []; $h = pin_hashes($cfg); $c = $_COOKIE['fp_frei'] ?? '';
+    if ($cfg['geheim'] === '' || !is_string($c)) return [];
+    foreach (array_slice(explode('~', $c), 0, 60) as $w) {
+        $t = explode('.', $w); if (count($t) !== 3) continue;
+        if (isset($h[$t[0]]) && (int)$t[1] > time() && hash_equals(frei_wert($cfg, $t[0], (int)$t[1], $h[$t[0]]), $w)) $r[$t[0]] = $w;
+    }
+    return $r;
+}
+/** Fahrzeuge, die auf diesem Gerät geprüft werden dürfen. */
+function freie_fahrzeuge(array $cfg): array {
+    $f = freischaltungen($cfg);
+    return array_values(array_filter($cfg['fahrzeuge'], fn($x) => isset($f['*']) || isset($f[$x['id']])));
+}
+/** Prüft die PIN gegen alle hinterlegten und merkt sich die Treffer. Liefert, was freigeschaltet wurde. */
+function pin_pruefen(array $cfg, string $pin): array {
+    $neu = [];
+    foreach (pin_hashes($cfg) as $k => $h) if (password_verify($pin, $h)) $neu[] = (string)$k;
+    if ($neu) {
+        $bis = time() + 90 * 86400; $alle = freischaltungen($cfg); $h = pin_hashes($cfg);
+        foreach ($neu as $k) $alle[$k] = frei_wert($cfg, $k, $bis, $h[$k]);
+        setcookie('fp_frei', implode('~', $alle), ['expires' => $bis, 'path' => '/monatscheck/', 'secure' => ist_https(), 'httponly' => true, 'samesite' => 'Lax']);
+    }
+    return $neu;
+}
+function pin_fehler(string $pin): string {
+    if (!preg_match('/^\d{6,12}$/', $pin)) return 'Eine PIN braucht 6 bis 12 Ziffern.';
+    if (preg_match('/^(\d)\1+$/', $pin) || str_contains('01234567890123', $pin) || str_contains('32109876543210', $pin)) return "Die PIN $pin ist zu leicht zu erraten.";
+    return '';
 }
 
 // ---- Texte und Dateinamen

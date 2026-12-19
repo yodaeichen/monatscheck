@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.3.0
+
+- Neu: eigene PIN je Fahrzeug, generiert oder selbst vergeben (Seite „Fahrzeuge“). Sie schaltet am Gerät nur dieses Fahrzeug frei. Die bisherige PIN gilt als allgemeine PIN weiter für alle Fahrzeuge und lässt sich abschalten.
+- Nach dem Update fragt jedes Gerät einmal neu nach der PIN.
+
 ## 1.2.0
 
 - Neu: Anmeldung in der Verwaltung mit Benutzername und Passwort, mehrere Benutzer möglich (Seite „Benutzer“). Das bisherige Verwaltungspasswort gilt weiter, der Benutzername dazu ist `admin`.

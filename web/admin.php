@@ -45,17 +45,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 });
                 weiter('archiv', $tat === 'loeschen' ? 'Die Prüfung ist hier gelöscht. Bereits verschickte Mails und NAS-Kopien bleiben bestehen.' : 'Wird innerhalb einer Minute erneut versucht.');
             case 'fahrzeuge':
-                $l = []; $ids = [];
+                $l = []; $ids = []; $neu = []; $bisher = array_column($cfg['fahrzeuge'], null, 'id');
                 foreach ((array)($_POST['fz'] ?? []) as $z) {
                     if (!is_array($z)) continue;
                     $k = zeile($z['kennzeichen'] ?? '', 20); if ($k === '' || !empty($z['weg'])) continue;
                     $t = zeile($z['typ'] ?? '', 30); $h = zeile($z['einheit'] ?? '', 40);
                     if ($t === '' || $h === '') throw new RuntimeException("Bei $k fehlen Fahrzeugtyp oder Einheit.");
                     $i = strtolower(ascii($k)); if (isset($ids[$i])) throw new RuntimeException("$k ist doppelt eingetragen."); $ids[$i] = 1;
-                    $l[] = ['id' => $i, 'kennzeichen' => $k, 'typ' => $t, 'einheit' => $h];
+                    $hash = $bisher[is_string($z['alt'] ?? null) ? $z['alt'] : '']['pin_hash'] ?? '';
+                    if (!empty($z['pin_weg'])) $hash = '';
+                    if (($pin = (string)preg_replace('/\s+/', '', zeile($z['pin'] ?? '', 20))) !== '') {
+                        if ($x = pin_fehler($pin)) throw new RuntimeException("$k: $x");
+                        $hash = password_hash($pin, PASSWORD_DEFAULT); $neu[] = "$k: $pin";
+                    }
+                    if ($hash === '' && $cfg['pin_hash'] === '') throw new RuntimeException("$k braucht eine eigene PIN, weil die allgemeine PIN abgeschaltet ist.");
+                    $l[] = ['id' => $i, 'kennzeichen' => $k, 'typ' => $t, 'einheit' => $h, 'pin_hash' => $hash];
                 }
                 if (!$l) throw new RuntimeException('Mindestens ein Fahrzeug muss bleiben.');
-                aendern(function (&$c) use ($l) { $c['fahrzeuge'] = $l; }); weiter('fahrzeuge', 'Fahrzeuge gespeichert.');
+                aendern(function (&$c) use ($l) { $c['fahrzeuge'] = $l; }); weiter('fahrzeuge', 'Fahrzeuge gespeichert.' . ($neu ? ' Neue PIN bitte jetzt notieren, sie wird nicht noch einmal angezeigt. ' . implode(' · ', $neu) : ''));
             case 'adressbuch':
                 $l = []; $da = [];
                 foreach ((array)($_POST['ab'] ?? []) as $z) {
@@ -114,10 +121,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 weiter('einstellungen', 'Gespeichert. Eine Testdatei liegt jetzt auf der NAS und kann gelöscht werden.');
             case 'zugang':
                 $pin = feld('pin'); $url = rtrim(feld('adresse'), '/');
-                if ($pin !== '' && !preg_match('/^\d{6,12}$/', $pin)) throw new RuntimeException('Die PIN braucht 6 bis 12 Ziffern.');
+                if ($pin !== '' && ($x = pin_fehler($pin))) throw new RuntimeException($x);
+                $aus = feld('pin_aus') === '1'; $ohne = array_column(array_filter($cfg['fahrzeuge'], fn($f) => ($f['pin_hash'] ?? '') === ''), 'kennzeichen');
+                if ($aus && $ohne) throw new RuntimeException('Die allgemeine PIN lässt sich erst abschalten, wenn jedes Fahrzeug eine eigene hat. Es fehlt: ' . implode(', ', $ohne));
+                if (!$aus && $pin === '' && $cfg['pin_hash'] === '') throw new RuntimeException('Zum Einschalten bitte eine allgemeine PIN eintragen.');
                 if (!preg_match('#^https?://[A-Za-z0-9.:/_-]+$#', $url)) throw new RuntimeException('Die Adresse muss mit https:// beginnen.');
-                aendern(function (&$c) use ($pin, $url) { $c['adresse'] = $url; if ($pin !== '') $c['pin_hash'] = password_hash($pin, PASSWORD_DEFAULT); });
-                weiter('einstellungen', 'Gespeichert.' . ($pin !== '' ? ' Alle Geräte brauchen jetzt die neue PIN.' : ''));
+                aendern(function (&$c) use ($pin, $url, $aus) { $c['adresse'] = $url; if ($aus) $c['pin_hash'] = ''; elseif ($pin !== '') $c['pin_hash'] = password_hash($pin, PASSWORD_DEFAULT); });
+                weiter('einstellungen', 'Gespeichert.' . ($aus ? ' Es gelten nur noch die PINs der Fahrzeuge.' : ($pin !== '' ? ' Geräte mit der bisherigen allgemeinen PIN brauchen jetzt die neue.' : '')));
         }
     } catch (Throwable $x) { weiter(in_array($tat, ['nochmal', 'loeschen'], true) ? 'archiv' : (str_starts_with($tat, 'benutzer') ? 'benutzer' : (in_array($tat, ['fahrzeuge', 'adressbuch'], true) ? $tat : 'einstellungen')), '', $x->getMessage()); }
     weiter('archiv');
@@ -159,8 +169,9 @@ $da = []; foreach ($alle as $d) if (str_starts_with($d['datum'], $monat)) $da[$d
 <td><form method="post" data-frage="Prüfung von <?= e($d['kennzeichen']) ?> vom <?= e(datum_de($d['datum'])) ?> hier endgültig löschen?"><?= $csrf ?><input type="hidden" name="id" value="<?= e($d['id']) ?>"><button class="link" name="tat" value="loeschen">Löschen</button></form></td></tr><?php endforeach ?></table></div><?php endif ?>
 
 <?php elseif ($seite === 'fahrzeuge'): ?>
-<h1>Fahrzeuge</h1><form method="post"><?= $csrf ?><div class="tab"><table><tr><th>Kennzeichen</th><th>Fahrzeugtyp</th><th>Einheit</th><th>Entfernen</th></tr>
-<?php $i = 0; foreach ([...$cfg['fahrzeuge'], ...array_fill(0, 4, null)] as $f): ?><tr><?php foreach (['kennzeichen' => 'Kennzeichen', 'typ' => 'Fahrzeugtyp', 'einheit' => 'Einheit'] as $k => $n): ?><td><input aria-label="<?= $n ?>" name="fz[<?= $i ?>][<?= $k ?>]" value="<?= e($f[$k] ?? '') ?>" placeholder="<?= $f ? '' : 'neu' ?>"></td><?php endforeach ?><td><?php if ($f): ?><input type="checkbox" aria-label="<?= e($f['kennzeichen']) ?> entfernen" name="fz[<?= $i ?>][weg]" value="1"><?php endif ?></td></tr><?php $i++; endforeach ?></table></div>
+<h1>Fahrzeuge</h1><form method="post"><?= $csrf ?><div class="tab"><table><tr><th>Kennzeichen</th><th>Fahrzeugtyp</th><th>Einheit</th><th>Eigene PIN</th><th>Entfernen</th></tr>
+<?php $i = 0; foreach ([...$cfg['fahrzeuge'], ...array_fill(0, 4, null)] as $f): ?><tr><?php foreach (['kennzeichen' => 'Kennzeichen', 'typ' => 'Fahrzeugtyp', 'einheit' => 'Einheit'] as $k => $n): ?><td><input aria-label="<?= $n ?>" name="fz[<?= $i ?>][<?= $k ?>]" value="<?= e($f[$k] ?? '') ?>" placeholder="<?= $f ? '' : 'neu' ?>"></td><?php endforeach ?><td class="pinfeld"><?php $hat = ($f['pin_hash'] ?? '') !== ''; $n = $f['kennzeichen'] ?? 'neues Fahrzeug'; ?><input type="hidden" name="fz[<?= $i ?>][alt]" value="<?= e($f['id'] ?? '') ?>"><span class="zeile"><input name="fz[<?= $i ?>][pin]" inputmode="numeric" maxlength="12" autocomplete="off" aria-label="Neue PIN für <?= e($n) ?>" placeholder="<?= $hat ? 'ist gesetzt' : ($f ? 'keine' : '') ?>"><button type="button" class="neben" data-pin aria-label="PIN für <?= e($n) ?> generieren">Generieren</button></span><?php if ($hat): ?><label class="klein"><input type="checkbox" name="fz[<?= $i ?>][pin_weg]" value="1"> eigene PIN löschen</label><?php endif ?></td><td><?php if ($f): ?><input type="checkbox" aria-label="<?= e($f['kennzeichen']) ?> entfernen" name="fz[<?= $i ?>][weg]" value="1"><?php endif ?></td></tr><?php $i++; endforeach ?></table></div>
+<p class="leise">Eine eigene PIN schaltet am Gerät nur dieses Fahrzeug frei. <?= $cfg['pin_hash'] !== '' ? 'Die allgemeine PIN gilt zusätzlich für alle Fahrzeuge und lässt sich unter <a href="?s=einstellungen">Einstellungen</a> abschalten.' : 'Die allgemeine PIN ist abgeschaltet.' ?></p>
 <p class="leise">Ältere Prüfungen bleiben im Archiv, auch wenn ein Fahrzeug entfernt wird. Nach einem neuen Kennzeichen den QR-Code neu drucken.</p><button class="haupt" name="tat" value="fahrzeuge">Speichern</button></form>
 
 <?php elseif ($seite === 'adressbuch'): ?>
@@ -193,7 +204,7 @@ $text('mail_von', 'Absender', 'postfach@…', 'Muss zum Postfach passen'); $an =
 <form method="post"><?= $csrf ?><h2>Kopie auf der NAS</h2><div class="raster"><?php $wahl('smb_an', 'Kopie speichern', ['' => 'nein', '1' => 'ja']); $text('smb_pfad', 'Windows-Freigabe (SMB)', '//192.168.178.10/Feuerwehr/Monatscheck', 'Unterordner für Jahr und Fahrzeug werden angelegt'); $text('smb_user', 'Benutzer', '', 'Am besten ein eigener Benutzer nur für diesen Ordner'); $text('smb_pass', 'Passwort', '', '', 'password'); $text('smb_domain', 'Domäne (falls nötig)') ?></div>
 <input type="hidden" name="tat" value="nas"><p><button class="haupt">Speichern</button> <button class="neben" name="test" value="1">Speichern und Testdatei ablegen</button></p></form>
 
-<form method="post"><?= $csrf ?><h2>Zugang</h2><div class="raster"><?php $text('adresse', 'Adresse des Formulars', '', 'Steht in den QR-Codes') ?><label>Neue PIN<input name="pin" inputmode="numeric" autocomplete="off"><small>Leer lassen, um sie zu behalten. Eine neue PIN sperrt alle Geräte.</small></label></div>
+<form method="post"><?= $csrf ?><h2>Zugang</h2><div class="raster"><?php $text('adresse', 'Adresse des Formulars', '', 'Steht in den QR-Codes') ?><label>Allgemeine PIN<select name="pin_aus"><option value="">gilt für alle Fahrzeuge</option><option value="1"<?= $cfg['pin_hash'] === '' ? ' selected' : '' ?>>abgeschaltet, nur Fahrzeug-PINs</option></select></label><label>Neue allgemeine PIN<input name="pin" inputmode="numeric" autocomplete="off" maxlength="12"><small>6 bis 12 Ziffern, leer = unverändert</small></label></div>
 <p><button class="haupt" name="tat" value="zugang">Speichern</button></p></form><p class="leise">Version <?= e($v) ?></p>
 <?php endif ?></main><script src="qrcode.js?v=<?= e($v) ?>"></script><script src="admin.js?v=<?= e($v) ?>"></script>
 <?php endif ?></body></html>
